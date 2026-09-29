@@ -61,11 +61,13 @@ type Model struct {
 
 	IonMobility utils.AggregationF
 
-	TotalParticlesEmitted    int
-	ElectronsReturned        utils.Aggregation
-	IonizingCathodeElectrons utils.Aggregation
+	DriftVelocity utils.AggregationF
 
-	MeanElectronEnergyAtAnode float64
+	TotalParticlesEmitted        int
+	ElectronsReturned            utils.Aggregation
+	IonizingCathodeElectrons     utils.Aggregation
+	AnodeElectronsMultiplication utils.Aggregation
+	MeanAnodeEnergy              utils.InverseVarianceAggregation
 
 	DataHub *DataHubType
 }
@@ -73,16 +75,22 @@ type Model struct {
 func (m *Model) CoreResult() utils.Result {
 	electronsReturned, electronsReturnedMargin := m.ElectronsReturned.MeanWithErrorMargin(0.95)
 	ionizingElectrons, ionizingElectronsMargin := m.IonizingCathodeElectrons.MeanWithErrorMargin(0.95)
+	anodeElectrons, anodeElectronsMargin := m.AnodeElectronsMultiplication.MeanWithErrorMargin(0.95)
+	anodeElectronsEnergy, anodeElectronsEnergyMargin := m.MeanAnodeEnergy.MeanWithErrorMargin(0.95)
 	return utils.Result{
-		ModelName:                      m.Parameters.PrototypeName(),
-		ReducedFieldAtCathode:          m.ReducedFieldAtCathode(),
-		GlobalMeanFreePath:             m.GlobalMeanFreePath.Mean(),
-		Voltage:                        m.Parameters.CathodeFallPotential,
-		Pressure:                       m.Parameters.Pressure,
-		ElectronsReturned:              electronsReturned,
-		ElectronsReturnedMargin:        electronsReturnedMargin,
-		IonizingCathodeElectrons:       ionizingElectrons,
-		IonizingCathodeElectronsMargin: ionizingElectronsMargin,
+		ModelName:                          m.Parameters.PrototypeName(),
+		ReducedFieldAtCathode:              m.ReducedFieldAtCathode(),
+		GlobalMeanFreePath:                 m.GlobalMeanFreePath.Mean(),
+		Voltage:                            m.Parameters.CathodeFallPotential,
+		Pressure:                           m.Parameters.Pressure,
+		ElectronsReturned:                  electronsReturned,
+		ElectronsReturnedMargin:            electronsReturnedMargin,
+		IonizingCathodeElectrons:           ionizingElectrons,
+		IonizingCathodeElectronsMargin:     ionizingElectronsMargin,
+		AnodeElectronsMultiplication:       anodeElectrons,
+		AnodeElectronsMultiplicationMargin: anodeElectronsMargin,
+		AnodeElectronsEnergy:               anodeElectronsEnergy,
+		AnodeElectronsEnergyMargin:         anodeElectronsEnergyMargin,
 	}
 }
 
@@ -590,12 +598,22 @@ func (m *Model) nextCollision(p *Particle, tupd chan<- TrajectoryUpdate, electro
 			}
 		}
 	}
-	if p.driftStatisticsOn {
-		p.driftXDeltas.Add(math.Abs(m.LfromV(segmentEndEnergy-p.trajectory.totEnergy) - m.LfromV(eStart-p.trajectory.totEnergy)))
+
+	if electron {
+		p.driftXDeltas.Add(m.LfromV(segmentEndEnergy-p.trajectory.totEnergy) - m.LfromV(eStart-p.trajectory.totEnergy))
 		if reversal {
-			p.driftTimeTimesE.Add((utils.EV2heavyVelocity(segmentEndEnergy, m.Parameters.NeutralMass) + utils.EV2heavyVelocity(eStart, m.Parameters.NeutralMass)) * (constants.Dalton * m.Parameters.NeutralMass / constants.ElementaryCharge))
+			p.driftTime.Add(math.Abs(utils.EV2electronVelocity(segmentEndEnergy)+utils.EV2electronVelocity(eStart)) * constants.ElectronMassToChargeRatio / m.Parameters.ConstEField)
 		} else {
-			p.driftTimeTimesE.Add(math.Abs(utils.EV2heavyVelocity(segmentEndEnergy, m.Parameters.NeutralMass)-utils.EV2heavyVelocity(eStart, m.Parameters.NeutralMass)) * (constants.Dalton * m.Parameters.NeutralMass / constants.ElementaryCharge))
+			p.driftTime.Add(math.Abs(utils.EV2electronVelocity(segmentEndEnergy)-utils.EV2electronVelocity(eStart)) * constants.ElectronMassToChargeRatio / m.Parameters.ConstEField)
+		}
+	} else {
+		if p.driftStatisticsOn {
+			p.driftXDeltas.Add(m.LfromV(segmentEndEnergy-p.trajectory.totEnergy) - m.LfromV(eStart-p.trajectory.totEnergy))
+			if reversal {
+				p.driftTimeTimesE.Add(math.Abs(utils.EV2heavyVelocity(segmentEndEnergy, m.Parameters.NeutralMass)+utils.EV2heavyVelocity(eStart, m.Parameters.NeutralMass)) * (constants.Dalton * m.Parameters.NeutralMass / constants.ElementaryCharge))
+			} else {
+				p.driftTimeTimesE.Add(math.Abs(utils.EV2heavyVelocity(segmentEndEnergy, m.Parameters.NeutralMass)-utils.EV2heavyVelocity(eStart, m.Parameters.NeutralMass)) * (constants.Dalton * m.Parameters.NeutralMass / constants.ElementaryCharge))
+			}
 		}
 	}
 	return
@@ -615,15 +633,17 @@ type MeanFreePathUpdate struct {
 	fillStartIndex, fillEndIndex int
 }
 
-type AnodeArrival struct {
+type BoundaryArrival struct {
+	origin int
 	weight int
+	energy float64
 }
 
-type CathodeArrival struct {
-	weight int
+type DriftVelEvent struct {
+	dx     utils.KahanSummable
+	dt     utils.KahanSummable
 	origin int
 }
-
 type DriftSegment struct {
 	isAttachment bool
 	origin       int
@@ -650,9 +670,6 @@ func (m *Model) Run(particlesToLaunch func(*Model) int, electrons bool, logger m
 	for process := range m.DetailedCollisionAtCell {
 		DetailedCollisionAtCell[process] = make([][]int, m.NumCells+1)
 	}
-
-	var energyDeposition float64
-	var numberOfEDEvents int
 
 	nParticles := particlesToLaunch(m)
 	for nParticles > 0 {
@@ -833,7 +850,7 @@ func (m *Model) Run(particlesToLaunch func(*Model) int, electrons bool, logger m
 			}
 
 			electronsReturned := make([]int, nParticles)
-			erFlow := make(chan CathodeArrival)
+			erFlow := make(chan BoundaryArrival)
 			stateWg.Add(1)
 			go func() {
 				for cathodeReturn := range erFlow {
@@ -851,10 +868,14 @@ func (m *Model) Run(particlesToLaunch func(*Model) int, electrons bool, logger m
 				stateWg.Done()
 			}()
 
-			anodeFlow := make(chan AnodeArrival)
+			anodeElectrons := make([]int, nParticles)
+			anodeElectronsEnergy := make([]utils.AggregationF, nParticles)
+			anodeFlow := make(chan BoundaryArrival)
 			stateWg.Add(1)
 			go func() {
 				for anodeArrival := range anodeFlow {
+					anodeElectrons[anodeArrival.origin-m.TotalParticlesEmitted] += anodeArrival.weight
+					anodeElectronsEnergy[anodeArrival.origin-m.TotalParticlesEmitted].AppendF(anodeArrival.energy)
 					m.AnodeElectronCounter += anodeArrival.weight
 				}
 				stateWg.Done()
@@ -869,6 +890,18 @@ func (m *Model) Run(particlesToLaunch func(*Model) int, electrons bool, logger m
 					} else {
 						ionizationCounters[event.origin-m.TotalParticlesEmitted] += event.weight
 					}
+				}
+				stateWg.Done()
+			}()
+
+			driftTimePerAvalanche := make([]float64, nParticles)
+			driftLenPerAvalanche := make([]float64, nParticles)
+			driftVelStatFlow := make(chan DriftVelEvent)
+			stateWg.Add(1)
+			go func() {
+				for dve := range driftVelStatFlow {
+					driftTimePerAvalanche[dve.origin-m.TotalParticlesEmitted] += dve.dt.Val()
+					driftLenPerAvalanche[dve.origin-m.TotalParticlesEmitted] += dve.dx.Val()
 				}
 				stateWg.Done()
 			}()
@@ -893,6 +926,7 @@ func (m *Model) Run(particlesToLaunch func(*Model) int, electrons bool, logger m
 				close(izFlow)
 				close(anodeFlow)
 				close(countFlow)
+				close(driftVelStatFlow)
 			}()
 
 			for {
@@ -932,9 +966,9 @@ func (m *Model) Run(particlesToLaunch func(*Model) int, electrons bool, logger m
 								if throwOut != None {
 									switch throwOut {
 									case ArrivalAtCathode:
-										erFlow <- CathodeArrival{weight: particlePtr.weight, origin: particlePtr.origin}
+										erFlow <- BoundaryArrival{weight: particlePtr.weight, origin: particlePtr.origin}
 									case ArrivalAtSimEnd:
-										anodeFlow <- AnodeArrival{weight: particlePtr.weight}
+										anodeFlow <- BoundaryArrival{weight: particlePtr.weight, origin: particlePtr.origin, energy: particlePtr.trajectory.totEnergy}
 									}
 									break
 								}
@@ -1019,7 +1053,7 @@ func (m *Model) Run(particlesToLaunch func(*Model) int, electrons bool, logger m
 											computeWg.Add(1)
 											computeFlow <- &ejected
 										} else {
-											anodeFlow <- AnodeArrival{weight: ejected.weight}
+											anodeFlow <- BoundaryArrival{weight: ejected.weight, origin: particlePtr.origin, energy: ejected.trajectory.totEnergy}
 										}
 
 									case lxgata.ATTACHMENT:
@@ -1065,12 +1099,14 @@ func (m *Model) Run(particlesToLaunch func(*Model) int, electrons bool, logger m
 							}
 
 							if particlePtr.trajectory.totEnergy < lowerEnergyThreshold && !attachmentLoss {
-								anodeFlow <- AnodeArrival{weight: particlePtr.weight}
+								anodeFlow <- BoundaryArrival{weight: particlePtr.weight, origin: particlePtr.origin, energy: particlePtr.trajectory.totEnergy}
 							}
 
 							if !particlePtr.ejectedFromIonization && particlePtr.producedIonization {
 								izFlow <- IonizingElectron{origin: particlePtr.origin, weight: particlePtr.weight}
 							}
+
+							driftVelStatFlow <- DriftVelEvent{dx: particlePtr.driftXDeltas, dt: particlePtr.driftTime, origin: particlePtr.origin}
 							computeWg.Done()
 							if reweightRequest {
 								break
@@ -1122,9 +1158,21 @@ func (m *Model) Run(particlesToLaunch func(*Model) int, electrons bool, logger m
 				m.IonizationsSumUpToCell[x].Update(PerAvalancheCollisionSumsUpToCell)
 
 			}
+
+			driftVelocityPerAvalanche := make([]float64, 0, nParticles)
+			for i := range driftLenPerAvalanche {
+				if driftTimePerAvalanche[i] > 0 {
+					driftVelocityPerAvalanche = append(driftVelocityPerAvalanche, driftLenPerAvalanche[i]/driftTimePerAvalanche[i])
+				}
+
+			}
+			m.DriftVelocity.Update(driftVelocityPerAvalanche)
+
 			m.CathodeElectronCounter += utils.SumIntSlice(electronsReturned)
 			m.ElectronsReturned.Update(electronsReturned)
 			m.IonizingCathodeElectrons.Update(ionizingElectrons)
+			m.AnodeElectronsMultiplication.Update(anodeElectrons)
+			m.MeanAnodeEnergy.Update(anodeElectronsEnergy)
 			m.IonizationCounters = append(m.IonizationCounters, ionizationCounters...)
 			m.AttachmentCounters = append(m.AttachmentCounters, attachmentCounters...)
 		} else {
@@ -1352,8 +1400,5 @@ func (m *Model) Run(particlesToLaunch func(*Model) int, electrons bool, logger m
 		closeCallback()
 	}
 
-	if numberOfEDEvents > 0 {
-		m.MeanElectronEnergyAtAnode = energyDeposition / float64(numberOfEDEvents)
-	}
 	print("\r")
 }

@@ -38,6 +38,7 @@ type Particle struct {
 	driftStatisticsOn   bool
 	driftXDeltas        utils.KahanSummable
 	driftTimeTimesE     utils.KahanSummable
+	driftTime           utils.KahanSummable
 
 	timeToWall float64
 	weight     int

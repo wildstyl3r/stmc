@@ -239,6 +239,44 @@ func (a *AggregationF) meanAndVariance() (float64, float64) {
 	return m, a.squareSum.Val()/float64(a.Number) - m*m //a.Mean(), a.devSquareSum.Val() / float64(a.Number-1)
 }
 
+type InverseVarianceAggregation struct {
+	numerator KahanSummable
+	weightSum KahanSummable
+	count     int
+}
+
+func (iva *InverseVarianceAggregation) Append(mean, variance float64) {
+	iva.numerator.Add(mean / variance)
+	iva.weightSum.Add(1 / variance)
+	iva.count += 1
+}
+func (iva *InverseVarianceAggregation) Update(values []AggregationF) {
+	for i := range values {
+		mean, variance := values[i].meanAndVariance()
+		if !math.IsNaN(variance) {
+			iva.numerator.Add(mean / variance)
+			iva.weightSum.Add(1 / variance)
+			iva.count += 1
+		}
+	}
+}
+
+func (iva *InverseVarianceAggregation) Mean() float64 {
+	return iva.numerator.Val() / iva.weightSum.Val()
+}
+
+func (iva *InverseVarianceAggregation) MeanAndVariance() (float64, float64) {
+	return iva.numerator.Val() / iva.weightSum.Val(), 1 / iva.weightSum.Val()
+}
+
+func (iva *InverseVarianceAggregation) MeanWithErrorMargin(confidenceP float64) (float64, float64) {
+	m, v := iva.MeanAndVariance()
+	if v == 0 || math.IsNaN(v) || math.IsInf(v, 0) {
+		return m, 0
+	}
+	return m, distuv.UnitNormal.Quantile(1.-(1.-confidenceP)*0.5) * math.Sqrt(v/float64(iva.count))
+}
+
 type Aggregation struct {
 	sum, Number int
 	squareSum   int

@@ -30,10 +30,11 @@ type AlphaResult struct {
 	EffectiveAlphaPerDensity       float64 `csv:"EffectiveIonizationCoefficientPerDensity" units:"Length:-4,Pressure:-1"`
 	EffectiveAlphaPerDensityMargin float64 `csv:"EffectiveIonizationCoefficientPerDensityMargin" units:"Length:-4,Pressure:-1"`
 	DriftVelocity                  float64 `csv:"DriftVelocity" units:"Length:1,Time:-1"`
+	DriftVelocityMargin            float64 `csv:"DriftVelocityMargin" units:"Length:1,Time:-1"`
 }
 
 func AlphaCalculation(parameters *config.ModelParameters, outputDir, modelName string, logger messages.Logger) (dataRow, _ utils.ResultInterface, finalModel, _ *model.Model) {
-	voltages := []float64{50, 75, 100, 150, 200, 250, 300}
+	voltages := []float64{50, 75, 100, 150, 175, 200, 225}
 	n := len(voltages)
 	progress := progressbar.Default(int64(n))
 	l1ps := make([]float64, n)
@@ -113,6 +114,7 @@ func AlphaCalculation(parameters *config.ModelParameters, outputDir, modelName s
 
 	cr := finalModel.CoreResult()
 	cr.ReducedFieldAtCathode = finalModel.Parameters.ConstEField / finalModel.Parameters.GasDensity / constants.Townsend
+	vx, vxm := finalModel.DriftVelocity.MeanWithErrorMargin(0.95)
 	return &AlphaResult{
 		Result:                         cr,
 		ElectricField:                  -parameters.ConstEField,
@@ -130,6 +132,7 @@ func AlphaCalculation(parameters *config.ModelParameters, outputDir, modelName s
 		TownsendEtaPerDensityMargin:    utils.EstimateMargin(0.95, varEta, float64(n)) / parameters.GasDensity,
 		EffectiveAlphaPerDensity:       effectiveAlpha / parameters.GasDensity,
 		EffectiveAlphaPerDensityMargin: utils.EstimateMargin(0.95, effectiveAlphaVar, float64(n)) / parameters.GasDensity,
-		DriftVelocity:                  0,
+		DriftVelocity:                  math.Abs(vx),
+		DriftVelocityMargin:            vxm,
 	}, nil, finalModel, nil
 }

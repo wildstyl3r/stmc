@@ -102,30 +102,30 @@ func NewDataFlags() DataFlags {
 				xUnit: []config.UnitElement{{Class: config.Length, Power: 1}},
 				yUnit: []config.UnitElement{{Class: config.Length, Power: 1}},
 			},
-			Potential: {
-				DataItem: DataItem{
-					SaveFlag: flag.Bool("vp", false, "save potential"),
-					shortID:  "V",
-				},
-				values: func(model *model.Model) []DataFile {
-					dataFile := DataFile{
-						metricsName: Potential,
-						indexName:   fmt.Sprintf("x (%s)", model.Parameters.OutputUnit(config.Length)),
-						valueName:   "g (V)",
-						data:        make([]Row, model.NumCells),
-					}
-					for x := range model.NumCells {
-						dataFile.data[x].index = model.XStep * float64(x)
-						dataFile.data[x].value = model.VfromL(model.XStep * float64(x))
-					}
-					return []DataFile{dataFile}
-				},
-				xUnit: []config.UnitElement{{Class: config.Length, Power: 1}},
-				yUnit: []config.UnitElement{},
-			},
+			// Potential: {
+			// 	DataItem: DataItem{
+			// 		SaveFlag: flag.Bool("vp", false, "save potential"),
+			// 		shortID:  "V",
+			// 	},
+			// 	values: func(model *model.Model) []DataFile {
+			// 		dataFile := DataFile{
+			// 			metricsName: Potential,
+			// 			indexName:   fmt.Sprintf("x (%s)", model.Parameters.OutputUnit(config.Length)),
+			// 			valueName:   "g (V)",
+			// 			data:        make([]Row, model.NumCells),
+			// 		}
+			// 		for x := range model.NumCells {
+			// 			dataFile.data[x].index = model.XStep * float64(x)
+			// 			dataFile.data[x].value = model.VfromL(model.XStep * float64(x))
+			// 		}
+			// 		return []DataFile{dataFile}
+			// 	},
+			// 	xUnit: []config.UnitElement{{Class: config.Length, Power: 1}},
+			// 	yUnit: []config.UnitElement{},
+			// },
 			ElectricField: {
 				DataItem: DataItem{
-					SaveFlag: flag.Bool("ef", false, "save Electric field"),
+					SaveFlag: flag.Bool("ef", false, "save electric field"),
 					shortID:  "Efield",
 				},
 				values: func(model *model.Model) []DataFile {
@@ -146,7 +146,7 @@ func NewDataFlags() DataFlags {
 			},
 			ElectricFieldFromPotential: {
 				DataItem: DataItem{
-					SaveFlag: flag.Bool("efp", false, "save Electric field at potential"),
+					SaveFlag: flag.Bool("efp", false, "save electric field at potential"),
 					shortID:  "efp",
 				},
 				values: func(model *model.Model) []DataFile {
@@ -168,30 +168,30 @@ func NewDataFlags() DataFlags {
 				xUnit: []config.UnitElement{{Class: config.Voltage, Power: 1}},
 				yUnit: []config.UnitElement{{Class: config.Length, Power: -1}},
 			},
-			LfromV: {
-				DataItem: DataItem{
-					SaveFlag: flag.Bool("lv", false, "save x from v"),
-					shortID:  "lv",
-				},
-				values: func(model *model.Model) []DataFile {
-					dataFile := DataFile{
-						metricsName: LfromV,
-						indexName:   "g(V)",
-						valueName:   fmt.Sprintf("x (%s)", model.Parameters.OutputUnit(config.Length)),
-					}
-					for i := range 100 {
-						v := (model.Vs)*float64(100-i)/100. + model.SheathPotentialCorrection
-						dataFile.data = append(dataFile.data, Row{index: v, value: model.LfromV(v)})
-					}
-					for i := range 100 {
-						v := model.SheathPotentialCorrection * float64(100-i) / 100.
-						dataFile.data = append(dataFile.data, Row{index: v, value: model.LfromV(v)})
-					}
-					return []DataFile{dataFile}
-				},
-				xUnit: []config.UnitElement{},
-				yUnit: []config.UnitElement{{Class: config.Length, Power: 1}},
-			},
+			// LfromV: {
+			// 	DataItem: DataItem{
+			// 		SaveFlag: flag.Bool("lv", false, "save x from v"),
+			// 		shortID:  "lv",
+			// 	},
+			// 	values: func(model *model.Model) []DataFile {
+			// 		dataFile := DataFile{
+			// 			metricsName: LfromV,
+			// 			indexName:   "g(V)",
+			// 			valueName:   fmt.Sprintf("x (%s)", model.Parameters.OutputUnit(config.Length)),
+			// 		}
+			// 		for i := range 100 {
+			// 			v := (model.Vs)*float64(100-i)/100. + model.SheathPotentialCorrection
+			// 			dataFile.data = append(dataFile.data, Row{index: v, value: model.LfromV(v)})
+			// 		}
+			// 		for i := range 100 {
+			// 			v := model.SheathPotentialCorrection * float64(100-i) / 100.
+			// 			dataFile.data = append(dataFile.data, Row{index: v, value: model.LfromV(v)})
+			// 		}
+			// 		return []DataFile{dataFile}
+			// 	},
+			// 	xUnit: []config.UnitElement{},
+			// 	yUnit: []config.UnitElement{{Class: config.Length, Power: 1}},
+			// },
 			NormalizedCollisionCounters: {
 				DataItem: DataItem{
 					SaveFlag: flag.Bool("ncc", false, "save single-electron collision counters divided by pressure"),

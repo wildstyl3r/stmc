@@ -26,8 +26,8 @@ func BasicCalculation(parameters *config.ModelParameters, outputDir, modelName s
 						excessLeap := utils.RelativeExcessLeap(counters.Values)
 						if excessLeap > 8.5 {
 							fmt.Printf("\nrelative excess leap for %s is %f\n", processName, excessLeap)
-							fmt.Printf("+ %d electrons\n", m.Parameters.AddByNElectrons)
-							return m.Parameters.AddByNElectrons
+							fmt.Printf("+ %d electrons\n", m.Parameters.AddByNParticles)
+							return m.Parameters.AddByNParticles
 						}
 					}
 				}

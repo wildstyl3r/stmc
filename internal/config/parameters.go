@@ -77,7 +77,7 @@ type Config struct {
 	OutputDir    string     `form:"label=Output path,widget=folder" toml:"OutputDir,omitzero,omitempty"`
 	InputUnits   UnitConfig `form:"widget=row" toml:"InputUnits,omitzero,omitempty"`
 	OutputUnits  UnitConfig `form:"widget=row" toml:"OutputUnits,omitzero,omitempty"`
-	AddPotential float64    `form:"label=Potential offset" toml:"AddPotential,omitzero,omitempty"`
+	AddPotential float64    `form:"label=Potential offset ΔV" toml:"AddPotential,omitzero,omitempty"`
 
 	ModelParameters `form:"label=Global defaults,sparse"`
 	ModelTable      string                                 `form:"label=Models from file,widget=file" toml:"ModelTable,omitzero,omitempty"`
@@ -296,46 +296,46 @@ const (
 )
 
 type ModelParameters struct {
-	SheathFieldModel                        string             `form:"label=Sheath field model,options=Linear|ConstMobility|Collisionless|StrongField" toml:"SheathFieldModel,omitzero,omitempty"`
-	CrossSections                           string             `form:"label=Cross section file,widget=file" toml:"CrossSections,omitzero,omitempty"`
-	CrossSectionsDStep                      float64            `form:"label=Cross section discretization step" toml:"CrossSectionsDStep,omitzero,omitempty"`
-	ElasticScatteringMode                   string             `form:"label=Elastic scattering model,options=BornBethe|ScreenedCoulomb|Isotropic" toml:"ElasticScatteringMode,omitzero,omitempty"`
-	InelasticScatteringMode                 string             `form:"label=Inelastic scattering model,options=BornBethe|ScreenedCoulomb|Isotropic" toml:"InelasticScatteringMode,omitzero,omitempty"`
-	IonizationEnergySharing                 string             `form:"label=Ionization energy sharing,options=Opal|UniformRandom|Equal" toml:"IonizationEnergySharing,omitzero,omitempty"`
-	IonizationScatteringMode                string             `form:"label=Ionization scattering model,options=Boeuf|Isotropic|ScreenedCoulomb|Born" toml:"IonizationScatteringMode,omitzero,omitempty"`
-	Species                                 map[string]float64 `form:"label=Species,widget=floatmap,element=Species" toml:"Species,omitzero,omitempty"`
-	ThresholdType                           string             `form:"label=Lower energy cutoff by threshold of type" toml:"ThresholdType,omitzero,omitempty"`
-	LowerThresholdValue                     float64            `form:"label=Cutoff energy" toml:"LowerThresholdValue,omitzero,omitempty"`
-	NoCutoff                                bool               `form:"label=Do not use lower energy cutoff" toml:"NoCutoff,omitzero,omitempty"`
-	RequireCollisionRelativeMargin          map[string]float64 `form:"label=Precision for collisions of interest,widget=floatmap,element=Process Wildcard" toml:"RequireCollisionRelativeMargin,omitzero,omitempty"`
-	GapLength                               float64            `form:"label=Gap length" csv:"L" units:"Length:1" toml:"GapLength,omitzero,omitempty"`
-	PressureGapLength                       float64            `form:"label=Barometric gap length" csv:"pL" units:"Pressure:1,Length:1" toml:"PressureGapLength,omitzero,omitempty"`
-	CathodeFallLength                       float64            `form:"label=Sheath thickness" csv:"d" units:"Length:1" toml:"CathodeFallLength,omitzero,omitempty"`
-	PressureCathodeFallLength               float64            `form:"label=Barometric sheath thickness" csv:"pd" units:"Pressure:1,Length:1" toml:"PressureCathodeFallLength,omitzero,omitempty"`
-	CathodeFallPotential                    float64            `form:"label=Cathode fall voltage" csv:"Voltage" toml:"CathodeFallPotential,omitzero,omitempty"`
-	CathodeCurrentDensity                   float64            `form:"label=Cathode j" csv:"j" units:"Current:1,Length:-2" toml:"CathodeCurrentDensity,omitzero,omitempty"`
-	CathodeCurrentDensityPerPressureSquared float64            `form:"label=Cathode j/p^2" csv:"j/p2" units:"Current:1,Length:-2,Pressure:-2" toml:"CathodeCurrentDensityPerPressureSquared,omitzero,omitempty"`
-	CathodeCurrentPerPressureSquared        float64            `form:"label=Cathode I/p^2" csv:"I/p2" units:"Current:1,Pressure:-2" toml:"CathodeCurrentPerPressureSquared,omitzero,omitempty"`
-	CathodeCurrent                          float64            `form:"label=Cathode I" csv:"I" units:"Current:1" toml:"CathodeCurrent,omitzero,omitempty"`
-	SecondaryEmissionCoefficient            float64            `form:"label=Prescribed gamma" toml:"SecondaryEmissionCoefficient,omitzero,omitempty"`
+	SheathFieldModel                        string             `form:"label=~ Sheath field model,options=Linear|ConstMobility|Collisionless|StrongField" toml:"SheathFieldModel,omitzero,omitempty"`
+	CrossSections                           string             `form:"label=~ Cross section file,widget=file" toml:"CrossSections,omitzero,omitempty"`
+	CrossSectionsDStep                      float64            `form:"label=~ Cross section discretization step" toml:"CrossSectionsDStep,omitzero,omitempty"`
+	ElasticScatteringMode                   string             `form:"label=~ Elastic scattering model,options=BornBethe|ScreenedCoulomb|Isotropic" toml:"ElasticScatteringMode,omitzero,omitempty"`
+	InelasticScatteringMode                 string             `form:"label=~ Inelastic scattering model,options=BornBethe|ScreenedCoulomb|Isotropic" toml:"InelasticScatteringMode,omitzero,omitempty"`
+	IonizationEnergySharing                 string             `form:"label=~ Ionization energy sharing,options=Opal|UniformRandom|Equal" toml:"IonizationEnergySharing,omitzero,omitempty"`
+	IonizationScatteringMode                string             `form:"label=~ Ionization scattering model,options=Boeuf|Isotropic|ScreenedCoulomb|Born" toml:"IonizationScatteringMode,omitzero,omitempty"`
+	Species                                 map[string]float64 `form:"label=~ Species,widget=floatmap,element=Species" toml:"Species,omitzero,omitempty"`
+	ThresholdType                           string             `form:"label=type[ε_low] Lower energy cutoff by threshold of type" toml:"ThresholdType,omitzero,omitempty"`
+	LowerThresholdValue                     float64            `form:"label=ε_low Cutoff energy" toml:"LowerThresholdValue,omitzero,omitempty"`
+	NoCutoff                                bool               `form:"label=~ Do not use lower energy cutoff" toml:"NoCutoff,omitzero,omitempty"`
+	RequireCollisionRelativeMargin          map[string]float64 `form:"label=~ Precision for collisions of interest,widget=floatmap,element=Process Wildcard" toml:"RequireCollisionRelativeMargin,omitzero,omitempty"`
+	GapLength                               float64            `form:"label=L Gap length" csv:"L" units:"Length:1" toml:"GapLength,omitzero,omitempty"`
+	PressureGapLength                       float64            `form:"label=pL Barometric gap length" csv:"pL" units:"Pressure:1,Length:1" toml:"PressureGapLength,omitzero,omitempty"`
+	CathodeFallLength                       float64            `form:"label=d Sheath thickness" csv:"d" units:"Length:1" toml:"CathodeFallLength,omitzero,omitempty"`
+	PressureCathodeFallLength               float64            `form:"label=pd Barometric sheath thickness" csv:"pd" units:"Pressure:1,Length:1" toml:"PressureCathodeFallLength,omitzero,omitempty"`
+	CathodeFallPotential                    float64            `form:"label=V Cathode sheath voltage" csv:"Voltage" toml:"CathodeFallPotential,omitzero,omitempty"`
+	CathodeCurrentDensity                   float64            `form:"label=j Current density" csv:"j" units:"Current:1,Length:-2" toml:"CathodeCurrentDensity,omitzero,omitempty"`
+	CathodeCurrentDensityPerPressureSquared float64            `form:"label=j/p^2 Current density/pressure^2" csv:"j/p2" units:"Current:1,Length:-2,Pressure:-2" toml:"CathodeCurrentDensityPerPressureSquared,omitzero,omitempty"`
+	CathodeCurrentPerPressureSquared        float64            `form:"label=I/p^2 Current/pressure^2" csv:"I/p2" units:"Current:1,Pressure:-2" toml:"CathodeCurrentPerPressureSquared,omitzero,omitempty"`
+	CathodeCurrent                          float64            `form:"label=I Current" csv:"I" units:"Current:1" toml:"CathodeCurrent,omitzero,omitempty"`
+	SecondaryEmissionCoefficient            float64            `form:"label=γ Prescribed gamma" toml:"SecondaryEmissionCoefficient,omitzero,omitempty"`
 	UseDonkosSEC                            bool               `toml:"UseDonkosSEC,omitzero,omitempty"`
 	UniformField                            bool               `toml:"UniformField,omitzero,omitempty"`
 	RandomizedWallLoss                      bool               `toml:"RandomizedWallLoss,omitzero,omitempty"`
-	ConstEField                             float64            `form:"label=Const electric field in nglow" units:"Voltage:1,Length:-1" toml:"ConstEField,omitzero,omitempty"`
+	ConstEField                             float64            `form:"label=E_const Const electric field in nglow" units:"Voltage:1,Length:-1" toml:"ConstEField,omitzero,omitempty"`
 	Temperature                             float64            `toml:"Temperature,omitzero,omitempty"`
 	Pressure                                float64            `toml:"Pressure,omitzero,omitempty" csv:"p" units:"Pressure:1"`
-	CathodeRadius                           float64            `toml:"CathodeRadius,omitzero,omitempty" units:"Length:1"`
-	TubeRadius                              float64            `toml:"TubeRadius,omitzero,omitempty" units:"Length:1"`
+	CathodeRadius                           float64            `form:"label=R_c Cathode radius" toml:"CathodeRadius,omitzero,omitempty" units:"Length:1"`
+	TubeRadius                              float64            `form:"label=R_t Tube radius" toml:"TubeRadius,omitzero,omitempty" units:"Length:1"`
 
 	SourceIntegralRelativeMargin float64 `form:"label=Relative margin for gamma and int[S(x)]" toml:"SourceIntegralRelativeMargin,omitzero,omitempty"`
 
 	// AmbipolarDiffusionCoefficient float64
 	SlowElectronTemperature float64 `form:"label=Slow electron temperature" toml:"SlowElectronTemperature,omitzero,omitempty"`
 
-	EnergyStep                            float64 `form:"label=Energy step" toml:"EnergyStep,omitzero,omitempty"` // [eV]
+	EnergyStep                            float64 `form:"label=Δε Energy step" toml:"EnergyStep,omitzero,omitempty"` // [eV]
 	MuDiscretizationStep                  float64 `form:"hide" toml:"MuDiscretizationStep,omitzero,omitempty"`
-	NParticles                            int     `form:"label=Starting electron number" toml:"NParticles,omitzero,omitempty"`
-	AddByNElectrons                       int     `form:"label=Additional electron number" toml:"AddByNElectrons,omitzero,omitempty"`
+	NParticles                            int     `form:"label=#e Starting electron number" toml:"NParticles,omitzero,omitempty"`
+	AddByNParticles                       int     `form:"label=+#e Additional electron number" toml:"AddByNParticles,omitzero,omitempty"`
 	ParallelPlaneHollowCathode            bool    `toml:"ParallelPlaneHollowCathode,omitzero,omitempty"`
 	Volumetric                            bool    `toml:"Volumetric,omitzero,omitempty"`
 	AnodeBackscatteringCoefficient0       float64 `toml:"AnodeBackscatteringCoefficient0,omitzero,omitempty"`

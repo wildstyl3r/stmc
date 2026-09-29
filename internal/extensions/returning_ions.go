@@ -22,7 +22,7 @@ func sourceIntegralMonteCarloF(parameters *config.ModelParameters, requirePrecis
 		} else {
 			sumMean, sumMargin = m.GetMetrics(SourceIntegralPerCathodeElectronFluxKey).(float64), m.GetMetrics(SourceIntegralPerCathodeElectronFluxMarginKey).(float64)
 			if parameters.SourceIntegralRelativeMargin < sumMargin/sumMean && parameters.SourceIntegralRelativeMargin != 0 && requirePrecision {
-				return m.Parameters.AddByNElectrons
+				return m.Parameters.AddByNParticles
 			} else {
 				return 0
 			}
@@ -80,8 +80,8 @@ func sourceIntegralCalculationStep(requirePrecision bool, parameters *config.Mod
 			EffectiveGammaAnalytic:                  effectiveGammaAnalytic,
 			SurfaceGammaAnalytic:                    effectiveGammaAnalytic / escapeFactor,
 			SurfaceGammaMonteCarlo:                  effectiveGammaMonteCarlo / escapeFactor,
-			MeanElectronEnergyAtAnode:               stepModel.MeanElectronEnergyAtAnode,
-			MeanFreePathAnode:                       1. / (stepModel.Parameters.CrossSectionsData().TotalCrossSectionAt(stepModel.MeanElectronEnergyAtAnode) * stepModel.Parameters.GasDensity),
+			MeanElectronEnergyAtAnode:               stepModel.MeanAnodeEnergy.Mean(),
+			MeanFreePathAnode:                       1. / (stepModel.Parameters.CrossSectionsData().TotalCrossSectionAt(stepModel.MeanAnodeEnergy.Mean()) * stepModel.Parameters.GasDensity),
 			CathodeCurrent:                          stepModel.Parameters.CathodeCurrentDensity * (math.Pi * parameters.CathodeRadius * parameters.CathodeRadius),
 			CathodeCurrentDensity:                   stepModel.Parameters.CathodeCurrentDensity,
 			CathodeCurrentDensityPerPressureSquared: stepModel.Parameters.CathodeCurrentDensity / (parameters.Pressure * parameters.Pressure),
