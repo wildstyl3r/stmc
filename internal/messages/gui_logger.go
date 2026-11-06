@@ -23,20 +23,14 @@ func NewGUILogger(w fyne.Window, a fyne.App) Logger {
 
 func (gl *GUILogger) Info(format string, args ...any) {
 	info := fmt.Sprintf(format, args...)
-	dialog.ShowInformation("Status", info, gl.window)
-	// dialog.ShowCustomWithoutButtons("Status", container.NewBorder(nil, widget.NewButton("Copy", func() {
-	// 	gl.app.Clipboard().SetContent(info)
-	// }), nil, nil, container.NewHScroll(widget.NewLabel(info))), gl.window)
+	fyne.Do(func() {
+		dialog.ShowInformation("Status", info, gl.window)
+	})
 	fmt.Printf(format, args...)
 }
 
 func (gl *GUILogger) Failure(format string, args ...any) {
-	info := fmt.Sprintf(format, args...)
-	dialog.ShowInformation("Error", info, gl.window)
-	// dialog.ShowCustom("Error", container.NewBorder(nil, widget.NewButton("Copy", func() {
-	// 	gl.app.Clipboard().SetContent(info)
-	// }), nil, nil, container.NewHScroll(widget.NewLabel(info))), gl.window)
-	// panic(fmt.Sprintf(format, args...))
+	panic(fmt.Sprintf(format, args...))
 }
 
 func (gl *GUILogger) Progress(descripiton string, max float64) (func(update string), func(increment float64), func()) {

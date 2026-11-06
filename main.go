@@ -14,6 +14,7 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 	"github.com/wildstyl3r/stmc/internal/config"
+	"github.com/wildstyl3r/stmc/internal/console"
 	"github.com/wildstyl3r/stmc/internal/gui"
 	"github.com/wildstyl3r/stmc/internal/messages"
 	"github.com/wildstyl3r/stmc/internal/output"
@@ -21,7 +22,8 @@ import (
 )
 
 func main() {
-	console := flag.Bool("no-gui", false, "run as console app (no GUI)")
+	console.Ensure()
+	consoleMode := flag.Bool("no-gui", false, "run as console app (no GUI)")
 	startTime := time.Now()
 	configFlags := config.NewConfigFlags()
 	dataExtractorFlags := output.NewDataFlags()
@@ -36,7 +38,7 @@ func main() {
 		defer pprof.StopCPUProfile()
 	}
 
-	if *console {
+	if *consoleMode {
 		router.RunConsole(&configFlags, &dataExtractorFlags, messages.NewCLILogger())
 		return
 	}

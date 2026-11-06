@@ -105,13 +105,14 @@ func (c *Config) isDefined(path []string, meta *toml.MetaData) bool {
 }
 
 func LoadConfig(flags Flags, logger messages.Logger) (Config, toml.MetaData) {
+	if *flags.ConfigFileNamePointer == "" {
+		logger.Failure("no configuration file specified")
+	}
 	var config Config
 	config.isDefinedMap = map[string]struct{}{}
 	meta, err := toml.DecodeFile(strings.TrimSuffix(*flags.ConfigFileNamePointer, ".toml")+".toml", &config)
 	if err != nil {
-		// fmt.Println(err)
-		// fmt.Fprintln(os.Stdout, err)
-		panic(err)
+		logger.Failure("unable to decode configuration file: %v", err)
 	}
 
 	var unknownUnits []string
@@ -122,7 +123,7 @@ func LoadConfig(flags Flags, logger messages.Logger) (Config, toml.MetaData) {
 	config.OutputUnits = mergeEmpty(config.InputUnits, config.OutputUnits)
 	config.OutputUnits, unknownUnits = checkUnits(config.OutputUnits)
 	if len(unknownUnits) > 0 {
-		logger.Failure("found input unit conflict: %v\n", unknownUnits)
+		logger.Failure("found output unit conflict: %v\n", unknownUnits)
 	}
 
 	if len(config.ModelTable) > 0 {
@@ -260,7 +261,7 @@ func LoadConfig(flags Flags, logger messages.Logger) (Config, toml.MetaData) {
 
 	undecoded := meta.Undecoded()
 	if len(undecoded) > 0 {
-		logger.Failure("Found unknown fields: [", undecoded, "]. Aborting.")
+		logger.Failure("Found unknown fields: %v. Aborting.", undecoded)
 	}
 
 	config._verbose = *flags.Verbose
@@ -301,8 +302,8 @@ type ModelParameters struct {
 	CrossSectionsDStep                      float64            `form:"label=~ Cross section discretization step" toml:"CrossSectionsDStep,omitzero,omitempty"`
 	ElasticScatteringMode                   string             `form:"label=~ Elastic scattering model,options=BornBethe|ScreenedCoulomb|Isotropic" toml:"ElasticScatteringMode,omitzero,omitempty"`
 	InelasticScatteringMode                 string             `form:"label=~ Inelastic scattering model,options=BornBethe|ScreenedCoulomb|Isotropic" toml:"InelasticScatteringMode,omitzero,omitempty"`
-	IonizationEnergySharing                 string             `form:"label=~ Ionization energy sharing,options=Opal|UniformRandom|Equal" toml:"IonizationEnergySharing,omitzero,omitempty"`
-	IonizationScatteringMode                string             `form:"label=~ Ionization scattering model,options=Boeuf|Isotropic|ScreenedCoulomb|Born" toml:"IonizationScatteringMode,omitzero,omitempty"`
+	IonizationEnergySharing                 string             `form:"label=~ Ionization energy sharing,options=Zero|UniformRandom|Equal|Opal" toml:"IonizationEnergySharing,omitzero,omitempty"`
+	IonizationScatteringMode                string             `form:"label=~ Ionization scattering model,options=Boeuf|Isotropic|ScreenedCoulomb|CoulombM|Born|BornFL|Mixed|MixedFL" toml:"IonizationScatteringMode,omitzero,omitempty"`
 	Species                                 map[string]float64 `form:"label=~ Species,widget=floatmap,element=Species" toml:"Species,omitzero,omitempty"`
 	ThresholdType                           string             `form:"label=type[ε_low] Lower energy cutoff by threshold of type" toml:"ThresholdType,omitzero,omitempty"`
 	LowerThresholdValue                     float64            `form:"label=ε_low Cutoff energy" toml:"LowerThresholdValue,omitzero,omitempty"`
@@ -332,7 +333,9 @@ type ModelParameters struct {
 	// AmbipolarDiffusionCoefficient float64
 	SlowElectronTemperature float64 `form:"label=Slow electron temperature" toml:"SlowElectronTemperature,omitzero,omitempty"`
 
-	EnergyStep                            float64 `form:"label=Δε Energy step" toml:"EnergyStep,omitzero,omitempty"` // [eV]
+	MinimalEmissionEnergy                 float64 `form:"label=Min emittable energy" toml:"MinEmittableEnergy,omitzero,omitempty"` // [eV]
+	MaximalEmissionEnergy                 float64 `form:"label=Max emittable energy" toml:"MaxEmittableEnergy,omitzero,omitempty"` // [eV]
+	EnergyStep                            float64 `form:"label=Δε Energy step" toml:"EnergyStep,omitzero,omitempty"`               // [eV]
 	MuDiscretizationStep                  float64 `form:"hide" toml:"MuDiscretizationStep,omitzero,omitempty"`
 	NParticles                            int     `form:"label=#e Starting electron number" toml:"NParticles,omitzero,omitempty"`
 	AddByNParticles                       int     `form:"label=+#e Additional electron number" toml:"AddByNParticles,omitzero,omitempty"`
@@ -351,14 +354,14 @@ type ModelParameters struct {
 	// CalculateSecondaryEmissionCoefficient bool
 	// CalculateCurrentDensity               bool
 	// CalculateVoltage           bool
-	CalculationMode            string  `form:"label=Calculation mode,options=Basic|Current|Gamma|Voltage" toml:"CalculationMode,omitzero,omitempty"` //CalculationMode
+	CalculationMode            string  `form:"label=Calculation mode,options=Basic|Current|Gamma|Voltage|Alpha|IonMobility" toml:"CalculationMode,omitzero,omitempty"` //CalculationMode
 	NoDiffusionLoss            bool    `toml:"NoDiffusionLoss,omitzero,omitempty"`
 	SimplifiedDiffusionScale   bool    `toml:"SimplifiedDiffusionScale,omitzero,omitempty"`
 	CathodeFallLengthPrecision float64 `toml:"CathodeFallLengthPrecision,omitzero,omitempty"`
 
 	StoreCollisions []string `toml:"StoreCollisions,omitzero,omitempty"`
 
-	EmissionType string `form:"label=Emission type,options=Cosine,ForwardIsotropic,Forward" toml:"EmissionType,omitzero,omitempty"`
+	EmissionType string `form:"label=Emission type,options=Cosine|ForwardIsotropic|Forward" toml:"EmissionType,omitzero,omitempty"`
 
 	CalculateDistribution   bool `toml:"CalculateDistribution,omitzero,omitempty"`
 	DebugOutput             bool `toml:"DebugOutput,omitzero,omitempty"`
@@ -521,6 +524,8 @@ func (p *ModelParameters) ReducedFieldMidSheath() float64 {
 }
 
 var defaultValues = map[string]any{ // in SI-eV
+	"MinimalEmissionEnergy":      4.0,
+	"MaximalEmissionEnergy":      5.0,
 	"StoreCollisions":            []string{"IONIZATION"},
 	"CrossSectionsDStep":         0.001,
 	"SheathFieldModel":           "Linear",
@@ -546,22 +551,15 @@ var defaultValues = map[string]any{ // in SI-eV
 }
 
 var fieldsXor = map[string][]string{
-	"CalculateSecondaryEmissionCoefficient": {"CathodeFallLength", "CalculateCurrentDensity", "CalculateVoltage"},
-	"CalculateCurrentDensity":               {"CathodeFallLength", "CalculateSecondaryEmissionCoefficient", "CathodeCurrentDensity", "CathodeCurrent", "CalculateVoltage"},
-	"CalculateVoltage":                      {"CathodeFallPotential", "CalculateSecondaryEmissionCoefficient", "CalculateCurrentDensity"},
-	"CathodeFallLength":                     {"CalculateSecondaryEmissionCoefficient"},
-	"PressureGapLength":                     {"Pressure"},
-	"Pressure":                              {"PressureGapLength"},
+	"PressureGapLength": {"Pressure"},
+	"Pressure":          {"PressureGapLength"},
 }
 
 var fieldsAnd = map[string][]string{
-	"Volumetric":                            {"CathodeRadius"},
-	"CathodeCurrent":                        {"CathodeRadius"},
-	"CalculateSecondaryEmissionCoefficient": {"Species"},
-	"CalculateCurrentDensity":               {"Species"},
-	"CalculateVoltage":                      {"Species"},
-	"PressureGapLength":                     {"GapLength"},
-	"PressureCathodeFallLength":             {"Pressure"},
+	"Volumetric":                {"CathodeRadius"},
+	"CathodeCurrent":            {"CathodeRadius"},
+	"PressureGapLength":         {"GapLength"},
+	"PressureCathodeFallLength": {"Pressure"},
 }
 var fieldsDerivable map[string][]string = map[string][]string{
 	"CathodeCurrent":                          {"CathodeCurrentDensity"},
@@ -976,14 +974,24 @@ func (modelConfig *ModelParameters) CheckAndUnify(modelName string, config *Conf
 		"Alpha":       TownsendAlpha,
 		"IonMobility": IonMobilityCalculation,
 	}
-	modelConfig._calculationMode = calculationMode[modelConfig.CalculationMode]
+	if mode, known := calculationMode[modelConfig.CalculationMode]; known {
+		modelConfig._calculationMode = mode
+	} else {
+		status += fmt.Sprintf("Wrong calculation mode: %v\n", modelConfig.CalculationMode)
+		allGood = false
+	}
 
 	emissionMode := map[string]EmissionMode{
 		"Cosine":           Cosine,
 		"Forward":          Forward,
 		"ForwardIsotropic": ForwardIsotropic,
 	}
-	modelConfig._emissionMode = emissionMode[modelConfig.EmissionType]
+	if em, known := emissionMode[modelConfig.EmissionType]; known {
+		modelConfig._emissionMode = em
+	} else {
+		status += fmt.Sprintf("Wrong emission type: %v\n", modelConfig.EmissionType)
+		allGood = false
+	}
 
 	sheathFieldModel := map[string]float64{
 		"Linear":        Linear,
@@ -991,7 +999,12 @@ func (modelConfig *ModelParameters) CheckAndUnify(modelName string, config *Conf
 		"ConstMobility": ConstMobility,
 		"StrongField":   StrongField,
 	}
-	modelConfig._sheathFieldModel = sheathFieldModel[modelConfig.SheathFieldModel]
+	if sfm, known := sheathFieldModel[modelConfig.SheathFieldModel]; known {
+		modelConfig._sheathFieldModel = sfm
+	} else {
+		status += fmt.Sprintf("Wrong sheath field model: %v\n", modelConfig.SheathFieldModel)
+		allGood = false
+	}
 
 	modelConfig._countCollisions = make(map[lxgata.CollisionType]struct{})
 	for _, t := range modelConfig.StoreCollisions {

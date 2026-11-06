@@ -65,7 +65,7 @@ func updateTableRows(c *fyne.Container, fvTable reflect.Value) {
 		valEntry := widget.NewEntry()
 		valEntry.SetText(strconv.FormatFloat(val, 'f', 4, 64))
 		valEntry.OnChanged = func(s string) {
-			if n, err := strconv.Atoi(s); err == nil {
+			if n, err := strconv.ParseFloat(s, 64); err == nil {
 				fvTable.SetMapIndex(key, reflect.ValueOf(n))
 			}
 		}

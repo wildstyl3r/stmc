@@ -16,6 +16,9 @@ func buildNestedForm(parent *widget.Form, val reflect.Value, w fyne.Window, meta
 	val = reflect.Indirect(val)
 	typ := val.Type()
 	if meta.Sparse {
+		if flagsBar := buildFlagsBar(val); flagsBar != nil {
+			parent.Append("Flags", flagsBar)
+		}
 		zeroFields := getZeroFields(typ, val)
 		fancyNames := slices.Sorted(maps.Keys(zeroFields))
 		newFieldSelector := widget.NewSelect(fancyNames, nil)
@@ -28,7 +31,11 @@ func buildNestedForm(parent *widget.Form, val reflect.Value, w fyne.Window, meta
 			parent.Append(label, entry)
 			delete(zeroFields, newFieldSelector.Selected)
 			newFieldSelector.SetOptions(slices.Sorted(maps.Keys(zeroFields)))
-			newFieldSelector.SetSelectedIndex(0)
+			if len(zeroFields) > 0 {
+				newFieldSelector.SetSelectedIndex(0)
+			} else {
+				newFieldSelector.Selected = ""
+			}
 			parent.Refresh()
 		}), newFieldSelector))
 	}
@@ -91,17 +98,13 @@ func tryMakeField(fieldIndex int, val reflect.Value, w fyne.Window, meta FieldMe
 
 			}
 		default:
+			if meta.Sparse && fv.Kind() == reflect.Bool {
+				return "", nil
+			}
 			if meta.Sparse && fv.IsZero() && !force {
 				return "", nil
 			}
 			switch fieldMeta.Widget {
-			case "checkbox":
-				entry = widget.NewCheck("", nil)
-				entry.(*widget.Check).SetChecked(fv.Bool())
-				entry.(*widget.Check).OnChanged = func(b bool) {
-					fv.SetBool(b)
-				}
-
 			case "file":
 				pathLabel := widget.NewLabel(fv.String())
 				pathLabel.Truncation = fyne.TextTruncateOff
@@ -157,12 +160,15 @@ func tryMakeField(fieldIndex int, val reflect.Value, w fyne.Window, meta FieldMe
 
 			case "text", "":
 				if len(fieldMeta.Options) > 0 || fv.Kind() == reflect.Bool {
-					if fv.Kind() == reflect.Bool {
+					if fv.Kind() == reflect.Bool && len(fieldMeta.Options) == 0 {
 						fieldMeta.Options = []string{"false", "true"}
 					}
+					current := valueToStr(fv)
+					if current != "" && !slices.Contains(fieldMeta.Options, current) {
+						fieldMeta.Options = append(fieldMeta.Options, current)
+					}
 					entry = widget.NewSelect(fieldMeta.Options, nil)
-					current := fv.String()
-					if current != "" && slices.Contains(fieldMeta.Options, current) {
+					if current != "" {
 						entry.(*widget.Select).SetSelected(current)
 					} else {
 						entry.(*widget.Select).SetSelected(fieldMeta.Options[0])

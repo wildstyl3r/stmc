@@ -52,7 +52,7 @@ type Particle struct {
 }
 
 func (m *Model) newElectron(origin int) Particle {
-	eKinetic := 4. + rand.Float64()
+	eKinetic := m.Parameters.MinimalEmissionEnergy + (m.Parameters.MaximalEmissionEnergy-m.Parameters.MinimalEmissionEnergy)*rand.Float64() //4. + rand.Float64()
 	var mu float64
 	switch m.Parameters.GetEmissionMode() {
 	case config.Cosine:

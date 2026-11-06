@@ -12,6 +12,9 @@ func getZeroFields(rt reflect.Type, fvStruct reflect.Value) (r map[string]int) {
 		meta := parseFormTag(field.Tag.Get("form"))
 		if field.IsExported() && !meta.Hidden {
 			fv := fvStruct.Field(i)
+			if fv.Kind() == reflect.Bool {
+				continue
+			}
 			if fv.IsZero() {
 				name := field.Name
 				if meta.Label != "" {
@@ -22,18 +25,6 @@ func getZeroFields(rt reflect.Type, fvStruct reflect.Value) (r map[string]int) {
 		}
 	}
 	return r
-}
-
-func setNonZeroDefault(fv reflect.Value) {
-	switch fv.Kind() {
-	case reflect.String:
-		fv.SetString("default")
-	case reflect.Int:
-		fv.SetInt(1)
-	case reflect.Bool:
-		fv.SetBool(true)
-		// Add more defaults as needed
-	}
 }
 
 func makeStr2TypeCallback(val reflect.Value) func(string) {

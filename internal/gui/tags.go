@@ -3,13 +3,12 @@ package gui
 import "strings"
 
 type FieldMeta struct {
-	Label      string
-	Element    string
-	Horizontal bool
-	Widget     string
-	Options    []string
-	Hidden     bool
-	Sparse     bool
+	Label   string
+	Element string
+	Widget  string
+	Options []string
+	Hidden  bool
+	Sparse  bool
 }
 
 func parseFormTag(tag string) FieldMeta {
@@ -42,10 +41,6 @@ func parseFormTag(tag string) FieldMeta {
 			}
 		case "element":
 			meta.Element = kv[1]
-		case "orientation":
-			if kv[1] == "horiz" {
-				meta.Horizontal = true
-			}
 		}
 	}
 	return meta

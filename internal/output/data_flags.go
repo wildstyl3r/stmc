@@ -793,7 +793,7 @@ func NewDataFlags() DataFlags {
 				prepare: func(m *model.Model) ([]byte, utils.ExportFileType) {
 					jsonData, err := json.Marshal(m.DistributionXEMu)
 					if err != nil {
-						print("unable to jsonify raw distribution", err)
+						fmt.Println("unable to jsonify raw distribution", err)
 						return nil, utils.ExportFileType("")
 					} else {
 						return jsonData, utils.TypeJson
@@ -874,7 +874,7 @@ func Save(modelName string, model *model.Model, df DataFlags, outputPath string)
 					w := csv.NewWriter(file)
 					w.WriteAll(rows)
 					if model.Parameters.Verbose() {
-						print(output.shortID, " ")
+						fmt.Print(output.shortID, " ")
 					}
 					if err := w.Error(); err != nil {
 						log.Fatalln("error writing csv:", err)
@@ -883,7 +883,7 @@ func Save(modelName string, model *model.Model, df DataFlags, outputPath string)
 			}
 		}
 	}
-	println("")
+	fmt.Println("")
 	for name, output := range df.Custom {
 		if *output.SaveFlag || *df.all {
 			data, fileExt := output.prepare(model)
@@ -891,13 +891,13 @@ func Save(modelName string, model *model.Model, df DataFlags, outputPath string)
 				var file *os.File
 				file, err := utils.OpenFile(outputPath+"/"+modelName+"/"+output.shortID, fileExt)
 				if err != nil {
-					println("unable to save "+name+": ", err)
+					fmt.Println("unable to save "+name+": ", err)
 				} else {
 					file.Write(data)
 					file.Sync()
 					file.Close()
 					if model.Parameters.Verbose() {
-						println(name + " saved")
+						fmt.Println(name + " saved")
 					}
 				}
 			}
