@@ -517,9 +517,17 @@ func ReducedFieldMidSheath(V, dc, gasDensity float64) float64 {
 }
 
 func (p *ModelParameters) ReducedFieldAtCathode() float64 {
+	if p.CathodeFallLength <= 0 {
+		// No sheath: the field is uniform, so the cathode reduced field equals
+		// the uniform field reduced field.
+		return -p.ConstEField / (p.GasDensity * constants.Townsend)
+	}
 	return ReducedFieldAtCathode(p.CathodeFallPotential, p.CathodeFallLength, p.GasDensity)
 }
 func (p *ModelParameters) ReducedFieldMidSheath() float64 {
+	if p.CathodeFallLength <= 0 {
+		return -p.ConstEField / (p.GasDensity * constants.Townsend)
+	}
 	return ReducedFieldMidSheath(p.CathodeFallPotential, p.CathodeFallLength, p.GasDensity)
 }
 
@@ -746,6 +754,18 @@ field value priority:
 5. default
 */
 
+func tomlFieldName(field reflect.StructField) string {
+	tag := field.Tag.Get("toml")
+	if tag == "" || tag == "-" {
+		return field.Name
+	}
+	name, _, _ := strings.Cut(tag, ",")
+	if name == "" {
+		return field.Name
+	}
+	return name
+}
+
 func (modelConfig *ModelParameters) CheckAndUnify(modelName string, config *Config, meta *toml.MetaData, logger messages.Logger) bool {
 
 	globalAmbiguities, globalMissingDeps := config.checkFieldProblems([]string{}, meta, config)
@@ -777,8 +797,9 @@ func (modelConfig *ModelParameters) CheckAndUnify(modelName string, config *Conf
 	modelConfigReflect := reflect.ValueOf(&modelConfig).Elem()
 	modelConfigType := modelConfigReflect.Elem().Type()
 	for i := range modelConfigReflect.Elem().NumField() {
-		fieldName := modelConfigType.Field(i).Name
-		if config.isDefined([]string{"Models", modelName, fieldName}, meta) {
+		field := modelConfigType.Field(i)
+		fieldName := field.Name
+		if config.isDefined([]string{"Models", modelName, tomlFieldName(field)}, meta) || config.isDefined([]string{"Models", modelName, fieldName}, meta) {
 			discoveredParameters = append(discoveredParameters, fieldName)
 			if xlist, some := fieldsXor[fieldName]; some {
 				for x := range xlist {
@@ -804,8 +825,13 @@ func (modelConfig *ModelParameters) CheckAndUnify(modelName string, config *Conf
 	}
 
 	for i := range globalConfigReflect.NumField() {
-		fieldName := globalConfigType.Field(i).Name
-		if _, some := excludeFromLoadingDefaultOrOuter[fieldName]; !some && !config.isDefined([]string{"Models", modelName, fieldName}, meta) && meta.IsDefined(fieldName) {
+		field := globalConfigType.Field(i)
+		fieldName := field.Name
+		tomlName := tomlFieldName(field)
+		if _, some := excludeFromLoadingDefaultOrOuter[fieldName]; !some &&
+			!config.isDefined([]string{"Models", modelName, tomlName}, meta) &&
+			!config.isDefined([]string{"Models", modelName, fieldName}, meta) &&
+			(meta.IsDefined(tomlName) || meta.IsDefined(fieldName)) {
 			modelConfigReflect.Elem().FieldByName(fieldName).Set(globalConfigReflect.Field(i))
 			discoveredParameters = append(discoveredParameters, fieldName)
 			excludeFromLoadingDefaultOrOuter[fieldName] = struct{}{}
@@ -979,6 +1005,16 @@ func (modelConfig *ModelParameters) CheckAndUnify(modelName string, config *Conf
 	} else {
 		status += fmt.Sprintf("Wrong calculation mode: %v\n", modelConfig.CalculationMode)
 		allGood = false
+	}
+
+	if modelConfig.CathodeFallLength <= 0 {
+		switch modelConfig._calculationMode {
+		case CurrentCalculation, VoltageCalculation, GammaCalculation:
+			// These modes solve for the sheath length/potential and divide by
+			// it, so a zero (uniform field) sheath is not meaningful for them.
+			status += fmt.Sprintf("CathodeFallLength must be positive for %v calculation mode\n", modelConfig.CalculationMode)
+			allGood = false
+		}
 	}
 
 	emissionMode := map[string]EmissionMode{

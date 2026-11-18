@@ -106,17 +106,36 @@ func (m *Model) SheathResult() utils.SheathResult {
 func (m *Model) InitVars() {
 	m.Vs = math.Abs(m.Parameters.CathodeFallPotential)
 	// m.Va = math.Abs(m.Parameters.ConstEField * (m.Parameters.SimulationLength() - m.Parameters.CathodeFallLength))
-	m.inverseCathodeFallLength = 1. / m.Parameters.CathodeFallLength
 	m.inverseConstEField = 1. / m.Parameters.ConstEField
-	m.inverseCathodePotential = 1. / m.Parameters.CathodeFallPotential
-	m.FieldSwitchPosition = (1. - math.Pow(-m.Parameters.ConstEField*m.Parameters.CathodeFallLength/(m.Parameters.GetSheathFieldPower()*m.Parameters.CathodeFallPotential), 1./m.Parameters.GetSheathFieldPower())) * m.Parameters.CathodeFallLength
 	m.cathodeRadius2 = m.Parameters.CathodeRadius * m.Parameters.CathodeRadius
 	m.tubeRadius2 = m.Parameters.TubeRadius * m.Parameters.TubeRadius
 	m.constFieldAcceleration = -constants.ElementaryCharge * m.Parameters.ConstEField / constants.ElectornMass
+	m.constFieldTimeConstant = math.Sqrt(2*constants.ElectornMass/constants.ElementaryCharge) * (-m.Parameters.ConstEField)
+
+	if m.Parameters.CathodeFallLength <= 0 {
+		// No sheath: the field is uniform over the whole gap, the potential is
+		// V(x) = ConstEField * (SimulationLength - x) and there is no cathode
+		// fall potential. Keep every sheath-only constant finite so the uniform
+		// field path in conversions.go and the cathode-return checks in
+		// nextCollision stay consistent.
+		m.Vs = 0
+		m.inverseCathodeFallLength = 0
+		m.inverseCathodePotential = 0
+		m.FieldSwitchPosition = 0
+		m.EFieldScale = 0
+		m.sheathTimeOuterConstant = 0
+		m.sheathTimeInnerConstant = 0
+		m.FieldSwitchPotential = m.Parameters.ConstEField * m.Parameters.SimulationLength()
+		m.SheathPotentialCorrection = m.FieldSwitchPotential
+		return
+	}
+
+	m.inverseCathodeFallLength = 1. / m.Parameters.CathodeFallLength
+	m.inverseCathodePotential = 1. / m.Parameters.CathodeFallPotential
+	m.FieldSwitchPosition = (1. - math.Pow(-m.Parameters.ConstEField*m.Parameters.CathodeFallLength/(m.Parameters.GetSheathFieldPower()*m.Parameters.CathodeFallPotential), 1./m.Parameters.GetSheathFieldPower())) * m.Parameters.CathodeFallLength
 
 	m.sheathTimeOuterConstant = 2 * m.Parameters.CathodeFallLength * math.Sqrt(constants.ElectornMass/(2*constants.ElementaryCharge*m.Vs))
 	m.sheathTimeInnerConstant = math.Sqrt(m.Parameters.CathodeFallPotential) / m.Parameters.CathodeFallLength
-	m.constFieldTimeConstant = math.Sqrt(2*constants.ElectornMass/constants.ElementaryCharge) * (-m.Parameters.ConstEField)
 
 	m.EFieldScale = -m.inverseCathodeFallLength * m.Parameters.CathodeFallPotential * (m.Parameters.GetSheathFieldPower() + 1.)
 	m.FieldSwitchPotential = m.Parameters.ConstEField * (m.Parameters.SimulationLength() - m.FieldSwitchPosition)
@@ -217,11 +236,11 @@ func NewModel(parameters *config.ModelParameters) *Model {
 }
 
 func (m *Model) ReducedFieldAtCathode() float64 {
-	return config.ReducedFieldAtCathode(m.Parameters.CathodeFallPotential, m.Parameters.CathodeFallLength, m.Parameters.GasDensity)
+	return m.Parameters.ReducedFieldAtCathode()
 }
 
 func (m *Model) ReducedFieldMidSheath() float64 {
-	return config.ReducedFieldMidSheath(m.Parameters.CathodeFallPotential, m.Parameters.CathodeFallLength, m.Parameters.GasDensity)
+	return m.Parameters.ReducedFieldMidSheath()
 }
 
 type TrajectoryUpdate struct {
@@ -740,9 +759,10 @@ func (m *Model) Run(particlesToLaunch func(*Model) int, electrons bool, logger m
 						for tUpdate := range trajFlow {
 							startEnergy, endEnergy := min(tUpdate.startEnergy, tUpdate.endEnergy), max(tUpdate.startEnergy, tUpdate.endEnergy)
 							if m.Parameters.TrajectoryAveragedRates && endEnergy > m.Parameters.LowerEnergyThreshold() {
+								numEnergyCells := len(m.IonizationCSmulGasDensityLookupECell)
 								eCell := int(math.Ceil(max(m.Parameters.LowerEnergyThreshold(), startEnergy) / m.Parameters.EnergyStep))
 								endCellIndex := int(math.Floor(endEnergy/m.Parameters.EnergyStep)) - 1
-								for ; eCell < endCellIndex; eCell++ {
+								for ; eCell < endCellIndex && eCell >= 0 && eCell < numEnergyCells; eCell++ {
 									eMid := m.Parameters.EnergyStep * (float64(eCell) + 0.5)
 									invMu := math.Sqrt(eMid / (eMid - tUpdate.trajectory.radialEnergy))
 									potentialMid := eMid - tUpdate.trajectory.totEnergy
@@ -766,9 +786,11 @@ func (m *Model) Run(particlesToLaunch func(*Model) int, electrons bool, logger m
 											invMu = math.Pi * 0.5
 										}
 										field := m.EFieldFromPotential(potentialMid)
-										ncs := m.IonizationCSmulGasDensityLookupECell[eCell]
-										for range tUpdate.weight {
-											m.TrajAveragedIonization[int(m.LfromV(potentialMid)/m.XStep)].Add(ncs * startStep * invMu / -field)
+										if eCell >= 0 && eCell < numEnergyCells {
+											ncs := m.IonizationCSmulGasDensityLookupECell[eCell]
+											for range tUpdate.weight {
+												m.TrajAveragedIonization[int(m.LfromV(potentialMid)/m.XStep)].Add(ncs * startStep * invMu / -field)
+											}
 										}
 									}
 									if egressCellEnergy >= startEnergy {
@@ -781,9 +803,11 @@ func (m *Model) Run(particlesToLaunch func(*Model) int, electrons bool, logger m
 											invMu = math.Pi * 0.5
 										}
 										field := m.EFieldFromPotential(potentialMid)
-										ncs := m.IonizationCSmulGasDensityLookupECell[eCell]
-										for range tUpdate.weight {
-											m.TrajAveragedIonization[int(m.LfromV(potentialMid)/m.XStep)].Add(ncs * endStep * invMu / -field)
+										if eCell >= 0 && eCell < numEnergyCells {
+											ncs := m.IonizationCSmulGasDensityLookupECell[eCell]
+											for range tUpdate.weight {
+												m.TrajAveragedIonization[int(m.LfromV(potentialMid)/m.XStep)].Add(ncs * endStep * invMu / -field)
+											}
 										}
 									}
 									if ingressCellEnergy > endEnergy && egressCellEnergy < startEnergy {
@@ -796,9 +820,11 @@ func (m *Model) Run(particlesToLaunch func(*Model) int, electrons bool, logger m
 											invMu = math.Pi * 0.5
 										}
 										field := m.EFieldFromPotential(potentialMid)
-										ncs := m.IonizationCSmulGasDensityLookupECell[eCell]
-										for range tUpdate.weight {
-											m.TrajAveragedIonization[int(x/m.XStep)].Add(ncs * interCellStep * invMu / -field)
+										if eCell >= 0 && eCell < numEnergyCells {
+											ncs := m.IonizationCSmulGasDensityLookupECell[eCell]
+											for range tUpdate.weight {
+												m.TrajAveragedIonization[int(x/m.XStep)].Add(ncs * interCellStep * invMu / -field)
+											}
 										}
 									}
 								}

@@ -139,3 +139,54 @@ func TestCheckAndUnifyAcceptsPressureAlternative(t *testing.T) {
 		t.Errorf("Pressure should be derived from pL/L (1 Torr), got %v", mp.Pressure)
 	}
 }
+
+func TestCheckAndUnifyAcceptsZeroSheathBasic(t *testing.T) {
+	content := strings.Replace(fmt.Sprintf(validConfig, t.TempDir()), "CathodeFallLength = 1.3", "CathodeFallLength = 0", 1)
+	flags := writeTempConfig(t, content)
+	logger := &captureLogger{}
+	c, meta := LoadConfig(flags, logger)
+	mp := c.Models["m1"]
+	if !mp.CheckAndUnify("m1", &c, &meta, logger) {
+		t.Fatalf("CheckAndUnify should accept zero sheath length for Basic mode, got: %v", logger.infos)
+	}
+}
+
+func TestCheckAndUnifyRejectsZeroSheathForSheathOptimizationModes(t *testing.T) {
+	for _, mode := range []string{"Current", "Voltage", "Gamma"} {
+		t.Run(mode, func(t *testing.T) {
+			content := strings.Replace(fmt.Sprintf(validConfig, t.TempDir()), "CathodeFallLength = 1.3", "CathodeFallLength = 0", 1)
+			content += fmt.Sprintf("CalculationMode = %q\n", mode)
+			flags := writeTempConfig(t, content)
+			logger := &captureLogger{}
+			c, meta := LoadConfig(flags, logger)
+			mp := c.Models["m1"]
+			if mp.CheckAndUnify("m1", &c, &meta, logger) {
+				t.Fatalf("CheckAndUnify should reject zero sheath length for %s mode", mode)
+			}
+			found := false
+			for _, info := range logger.infos {
+				if strings.Contains(info, "CathodeFallLength must be positive") {
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Fatalf("status should report the CathodeFallLength requirement, got: %v", logger.infos)
+			}
+		})
+	}
+}
+
+func TestCheckAndUnifyKeepsTomlTaggedEmissionEnergy(t *testing.T) {
+	content := strings.Replace(fmt.Sprintf(validConfig, t.TempDir()), "CathodeFallLength = 1.3", "CathodeFallLength = 1.3\nMinEmittableEnergy = 750.0\nMaxEmittableEnergy = 750.0", 1)
+	flags := writeTempConfig(t, content)
+	logger := &captureLogger{}
+	c, meta := LoadConfig(flags, logger)
+	mp := c.Models["m1"]
+	if !mp.CheckAndUnify("m1", &c, &meta, logger) {
+		t.Fatalf("CheckAndUnify failed: %v", logger.infos)
+	}
+	if mp.MinimalEmissionEnergy != 750.0 || mp.MaximalEmissionEnergy != 750.0 {
+		t.Fatalf("TOML-tagged emission energies were overwritten: got %v/%v", mp.MinimalEmissionEnergy, mp.MaximalEmissionEnergy)
+	}
+}
